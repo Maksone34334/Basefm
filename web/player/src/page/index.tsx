@@ -5,6 +5,7 @@ import { RadioButton } from "./RadioButton";
 import { closeEventSource, initEventSource } from "../store/events";
 import { History } from "./History";
 import styles from "./Page.module.css";
+import { PaymentLink } from "./PaymentLink";
 
 export const Page = () => {
     onMount(() => {
@@ -20,7 +21,7 @@ export const Page = () => {
             <div class={styles.header}>
                 <History />
                 <ListenersCounter />
-                <div class="empty_icon"> </div>
+                <PaymentLink />
             </div>
             <RadioButton />
             <CurrentTrack />
