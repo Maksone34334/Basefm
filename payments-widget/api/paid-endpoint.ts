@@ -1,26 +1,44 @@
-// Simple serverless paid endpoint for Vercel.
-// Expected usage: the client (thirdweb hook) calls this URL.
-// If request contains header X-Payment-Token that matches PAID_ENDPOINT_SECRET,
-// respond 200; otherwise respond 402 Payment Required.
-
+// payments-widget/api/paid-endpoint.ts
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { createThirdwebClient } from "thirdweb";
+import { facilitator, settlePayment } from "thirdweb/x402";
+import { arbitrumSepolia } from "thirdweb/chains";
 
-const SECRET = process.env.PAID_ENDPOINT_SECRET || "";
+const client = createThirdwebClient({
+  // Хранить только в env на сервере!
+  secretKey: process.env.THIRDWEB_SECRET_KEY || "",
+});
 
-export default function handler(req: VercelRequest, res: VercelResponse) {
-    // Allow only POST for payments
-    if (req.method !== "POST") {
-        return res.status(405).json({ message: "Method Not Allowed" });
-    }
+const thirdwebX402Facilitator = facilitator({
+  client,
+  serverWalletAddress: process.env.SERVER_WALLET_ADDRESS || "",
+});
 
-    const token = req.headers["x-payment-token"];
-    const matches = typeof token === "string" && SECRET && token === SECRET;
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== "POST") {
+    return res.status(405).json({ message: "Method Not Allowed" });
+  }
 
-    if (!matches) {
-        return res.status(402).json({ message: "Payment Required" });
-    }
+  const paymentData = req.headers["x-payment"];
+  const paymentStr = typeof paymentData === "string" ? paymentData : undefined;
 
-    // Here you would perform your paid action.
-    return res.status(200).json({ message: "Payment accepted", ts: Date.now() });
+  const result = await settlePayment({
+    resourceUrl: process.env.RESOURCE_URL || "https://api.example.com/premium-content",
+    method: "POST",
+    paymentData: paymentStr,
+    network: arbitrumSepolia,              // можешь сменить сеть, если нужно
+    price: process.env.PRICE_USD || "$0.01",
+    facilitator: thirdwebX402Facilitator,
+  });
+
+  if (result.status === 200) {
+    return res.status(200).json({ message: "Payment accepted", data: "premium content" });
+  }
+
+  // Пробрасываем код/заголовки, чтобы фронт понимал 402
+  if (result.responseHeaders?.["www-authenticate"]) {
+    res.setHeader("www-authenticate", result.responseHeaders["www-authenticate"]);
+  }
+  return res.status(result.status).json(result.responseBody);
 }
 
